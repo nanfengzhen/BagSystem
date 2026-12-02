@@ -20,6 +20,8 @@ namespace BagSystem.Shop
             if (cancel != null) cancel.onClick.RemoveListener(Hide);
             if (close != null) close.onClick.RemoveListener(Hide);
         }
+
+        //处理购买窗口的显示
         public void ShowPurchase(ShopProduct product, int quantity, long total, Action onConfirm)
         {
             heading.text = "确认购买";
@@ -28,6 +30,8 @@ namespace BagSystem.Shop
             cancel.gameObject.SetActive(true); confirmed = onConfirm;
             overlay.SetActive(true);
         }
+
+        //处理信息的显示
         public void ShowMessage(string title, string message)
         {
             heading.text = title; body.text = message;

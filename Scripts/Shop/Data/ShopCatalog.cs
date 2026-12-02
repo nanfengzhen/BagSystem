@@ -4,10 +4,15 @@ using UnityEngine;
 
 namespace BagSystem.Shop
 {
-    public enum ShopCategory { All, Consumable, Equipment, Material }
+    public enum ShopCategory 
+    {
+        All, Consumable, Equipment, Material 
+    }
 
     [Serializable]
-    public sealed class ShopProduct
+
+    //scriptable的格式
+    public sealed class ShopProduct     //数据层，负责传输数据相关内容和配置
     {
         public string productId;
         public string displayName;

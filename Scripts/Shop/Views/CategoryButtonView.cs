@@ -15,7 +15,12 @@ namespace BagSystem.Shop
         public event Action<ShopCategory> Clicked;
         private void Awake() { button.onClick.AddListener(HandleClick); }
         private void OnDestroy() { if (button != null) button.onClick.RemoveListener(HandleClick); }
-        private void HandleClick() { Clicked?.Invoke(category); }
+        
+        //´¦ÀíÄ¿Â¼ÇÐ»»
+        private void HandleClick() 
+        { 
+            Clicked?.Invoke(category); 
+        }
         public void SetSelected(bool value)
         {
             background.sprite = value ? selected : normal;

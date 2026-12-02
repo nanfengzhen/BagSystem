@@ -103,6 +103,15 @@ MonoBehaviour:
     unitPrice: 120
     previewOwned: 4
     typeColor: {r: 0.5294118, g: 0.69803923, b: 0.8784314, a: 1}
+  - productId: item_011_upgrade_stone
+    displayName: "\u5F3A\u5316\u77F3"
+    icon: {fileID: 21300000, guid: 93446c86107f21048b275e3f25007e99, type: 3}
+    description: "\u523B\u6709\u91D1\u5C5E\u94ED\u724C\u7684\u77F3\u6750\u3002\n\u5F3A\u5316\u6548\u679C\u5C1A\u672A\u63A5\u5165\u3002"
+    typeLabel: "\u7A00\u6709 \xB7 \u6750\u6599"
+    category: 3
+    unitPrice: 120
+    previewOwned: 4
+    typeColor: {r: 0.5294118, g: 0.69803923, b: 0.8784314, a: 1}
   maxQuantity: 99
   previewBalance: 1280
   previewUsedSlots: 18

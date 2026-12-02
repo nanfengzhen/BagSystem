@@ -30,6 +30,7 @@ namespace BagSystem.Shop
             Clicked?.Invoke(productId);
         }
 
+        //更新对应的商品信息
         public void Bind(ShopProduct p)
         {
             productId = p.productId;

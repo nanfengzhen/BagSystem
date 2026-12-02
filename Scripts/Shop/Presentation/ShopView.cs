@@ -6,10 +6,11 @@ using UnityEngine.UI;
 
 namespace BagSystem.Shop
 {
-    public sealed class ShopView : MonoBehaviour
+    public sealed class ShopView : MonoBehaviour        //视图层，负责渲染UI相关事宜，不负责处理用户数据
     {
         [SerializeField] private RectTransform content;
 
+        //与下属view同生共死
         [SerializeField] private ProductCardView cardPrefab;
         [SerializeField] private ProductDetailView detail;
         [SerializeField] private CategoryButtonView[] categories;
@@ -33,9 +34,11 @@ namespace BagSystem.Shop
         {
             cards.AddRange(content.GetComponentsInChildren<ProductCardView>(true));
             foreach (var category in categories) category.Clicked += OnCategory;
-            quantity.Changed += OnQuantity;
-            purchase.onClick.AddListener(OnPurchase); recharge.onClick.AddListener(OnRecharge);
-            inventoryTab.onClick.AddListener(OnInventory); close.onClick.AddListener(OnClose);
+            quantity.Changed += OnQuantity;     //注册数量修改事件
+            purchase.onClick.AddListener(OnPurchase); 
+            recharge.onClick.AddListener(OnRecharge);
+            inventoryTab.onClick.AddListener(OnInventory); 
+            close.onClick.AddListener(OnClose);
         }
         private void OnDestroy()
         {
@@ -46,14 +49,47 @@ namespace BagSystem.Shop
             if (inventoryTab != null) inventoryTab.onClick.RemoveListener(OnInventory);
             if (close != null) close.onClick.RemoveListener(OnClose);
         }
-        private void OnCategory(ShopCategory value) { CategoryRequested?.Invoke(value); }
-        private void OnQuantity(int value) { QuantityChanged?.Invoke(value); }
-        private void OnPurchase() { PurchaseRequested?.Invoke(); }
-        private void OnRecharge() { RechargeRequested?.Invoke(); }
-        private void OnInventory() { InventoryRequested?.Invoke(); }
-        private void OnClose() { CloseRequested?.Invoke(); }
-        private void OnProduct(string id) { ProductRequested?.Invoke(id); }    //接收到商品点击请求事件，触发 ProductRequested事件，完成具体点击商品操作
 
+        //负责目录切换
+        private void OnCategory(ShopCategory value) 
+        {
+            CategoryRequested?.Invoke(value); 
+        }
+
+
+        //负责数量切换
+        private void OnQuantity(int value) 
+        {
+            QuantityChanged?.Invoke(value); 
+        }
+
+        //负责转达购买
+        private void OnPurchase() 
+        {
+            PurchaseRequested?.Invoke(); 
+        }
+
+        //负责转达打开充值
+        private void OnRecharge() 
+        {
+            RechargeRequested?.Invoke(); 
+        }
+
+        //负责转达打开背包
+        private void OnInventory() { InventoryRequested?.Invoke(); }
+        private void OnClose() 
+        {
+            CloseRequested?.Invoke(); 
+        }
+
+        //接收到商品点击请求事件，触发 ProductRequested事件，完成具体点击商品操作
+        private void OnProduct(string id) 
+        {
+            ProductRequested?.Invoke(id); 
+        }    
+
+        
+        //渲染商品
         public void RenderProducts(IReadOnlyList<ShopProduct> products, ShopCategory selected)
         {
             //更新卡片
@@ -76,8 +112,13 @@ namespace BagSystem.Shop
             if (scroll != null) scroll.verticalNormalizedPosition = 1f;
             LayoutRebuilder.ForceRebuildLayoutImmediate(content);
         }
+
+
+        //渲染选中的商品
         public void RenderSelection(string id)
         { foreach (var card in cards) card.SetSelected(card.name == "Product_" + id); }
+
+        //渲染预览数据
         public void RenderPreviewStatus(ShopCatalog data)
         {
             balance.text = data.PreviewBalance.ToString("N0");
@@ -85,7 +126,13 @@ namespace BagSystem.Shop
             capacityFill.fillAmount = (float)data.PreviewUsedSlots / data.PreviewCapacity;
             previewStatus.text = "UI PREVIEW  ·  余额 / 持有量 / 容量均为预览数据";
         }
+
+        //渲染UI
         public void RenderTotal(long total, bool enabled)
-        { purchase.interactable = enabled; purchaseLabel.text = enabled ? "购买  /  " + total.ToString("N0") + " 金币" : "请选择商品"; quantity.SetInteractable(enabled); }
+        { 
+            purchase.interactable = enabled; 
+            purchaseLabel.text = enabled ? "购买  /  " + total.ToString("N0") 
+                + " 金币" : "请选择商品"; quantity.SetInteractable(enabled); 
+        }
     }
 }
