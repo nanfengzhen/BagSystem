@@ -11,6 +11,7 @@ namespace BagSystem.Shop
         [SerializeField] private Image icon;
         [SerializeField] private TMP_Text title, type, price;
         [SerializeField] private GameObject selectionBorder, selectedTag;
+        [SerializeField] private UISelectionFeedback selectionFeedback;
         private string productId;
         private AddressableIconBinding iconBinding;
         public event Action<string> Clicked;
@@ -23,10 +24,15 @@ namespace BagSystem.Shop
         }
         private void OnDestroy() 
         { 
+            ResetFeedback();
             iconBinding?.Dispose();
             if (button != null) button.onClick.RemoveListener(HandleClick); 
         }
-        private void OnDisable() { iconBinding?.Clear(); }
+        private void OnDisable()
+        {
+            ResetFeedback();
+            iconBinding?.Clear();
+        }
 
         public void ConfigureIconLoader(AddressableIconService loader)
         {
@@ -54,24 +60,31 @@ namespace BagSystem.Shop
         //更新对应的商品信息
         public void Bind(ShopProduct p)
         {
+            if (productId != p.productId) ResetFeedback();
             productId = p.productId;
             EnsureIconBinding().Bind(p, p.productId);
             title.text = p.displayName;
             type.text = p.typeLabel;
             type.color = p.typeColor;
             price.text = p.unitPrice.ToString("N0");
-            SetSelected(false);
         }
         public void Clear()
         {
+            ResetFeedback();
             Clicked = null; productId = null; EnsureIconBinding().Clear();
             title.text = type.text = price.text = string.Empty;
-            SetSelected(false);
         }
-        public void SetSelected(bool selected)
+        public void SetSelected(bool selected, bool animate = true)
         { 
-            selectionBorder.SetActive(selected); selectedTag.SetActive(selected); 
+            selectionFeedback.SetSelected(selected, animate);
+            selectedTag.SetActive(selected); 
+        }
+
+        private void ResetFeedback()
+        {
+            selectionFeedback.ResetFeedback();
+            selectedTag.SetActive(false);
+            if (button is UIButtonFeedback feedback) feedback.ResetFeedback();
         }
     }
 }
-

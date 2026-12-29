@@ -202,8 +202,8 @@ namespace BagSystem.Shop
 
 
         //提供渲染选中的商品的方法
-        public void RenderSelection(string id)
-        { foreach (var card in cards) card.SetSelected(card.name == "Product_" + id); }
+        public void RenderSelection(string id, bool animate = true)
+        { foreach (var card in cards) card.SetSelected(card.name == "Product_" + id, animate); }
 
         //提供渲染玩家运行时数据的方法
         public void RenderStatus(long currentBalance, int usedSlots, int totalCapacity)

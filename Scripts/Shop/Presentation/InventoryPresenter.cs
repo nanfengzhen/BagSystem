@@ -20,6 +20,7 @@ namespace BagSystem.Shop
         private ShopCategory category;
         private string selectedId;
         private bool open, loading;
+        private bool animateSelection;
         private float savedScrollOffset;
 
         public string SelectedSlotId => selectedId;
@@ -68,6 +69,7 @@ namespace BagSystem.Shop
 
         private async UniTask QueryAsync(int pageSession, int version, CancellationToken pageToken, bool resetScroll)
         {
+            var priorSelectedId = selectedId;
             var timeout = new CancellationTokenSource();
             var linked = CancellationTokenSource.CreateLinkedTokenSource(pageToken, timeout.Token);
             IDisposable timer = null;
@@ -95,6 +97,7 @@ namespace BagSystem.Shop
                     result.Count == 0 ? "这个分类暂无物品。" : string.Empty);
                 view.RenderStatus(economy.State, catalog, category);
                 int count = category == ShopCategory.All ? economy.State.Inventory.Capacity : result.Count;
+                animateSelection = priorSelectedId != selectedId;
                 view.Grid.SetItems(count, Bind, resetScroll, savedScrollOffset);
                 RenderSelected();
             }
@@ -127,7 +130,7 @@ namespace BagSystem.Shop
             view.Grid.SetItems(0, null);
             view.RenderDetail(null, null);
             view.RenderQueryState(QueryViewState.Failed, message);
-            if (windows.CurrentPage != ExchangePage.Inventory || windows.Dialog.IsOpen || windows.IsRechargeOpen) return;
+            if (windows.CurrentPage != ExchangePage.Inventory || windows.Dialog.BlocksInput || windows.IsRechargeOpen) return;
             windows.Dialog.ShowRetry("查询失败", message, () =>
             {
                 if (IsCurrent(pageSession, version) && windows.CurrentPage == ExchangePage.Inventory &&
@@ -146,7 +149,7 @@ namespace BagSystem.Shop
             view.ConfigureCell(cell);
             if (index >= filtered.Count) { cell.Bind(null, null, 0, false, null); return; }
             var slot = filtered[index];
-            cell.Bind(catalog.FindProduct(slot.ProductId), slot.SlotId, slot.Quantity, slot.SlotId == selectedId, Select);
+            cell.Bind(catalog.FindProduct(slot.ProductId), slot.SlotId, slot.Quantity, slot.SlotId == selectedId, Select, animateSelection);
         }
 
         private void Select(string id)
@@ -157,6 +160,7 @@ namespace BagSystem.Shop
                 if (slot.SlotId != id) continue;
                 selectedId = id;
                 view.Quantity.SetQuantity(1);
+                animateSelection = true;
                 view.Grid.RefreshVisible();
                 RenderSelected();
                 return;
@@ -171,7 +175,7 @@ namespace BagSystem.Shop
 
         public void RequestUse()
         {
-            if (!open || loading || windows.Dialog.IsOpen || windows.IsRechargeOpen) return;
+            if (!open || loading || windows.Dialog.BlocksInput || windows.IsRechargeOpen) return;
             var slot = Selected();
             if (slot == null) return;
             var product = catalog.FindProduct(slot.ProductId);
@@ -182,6 +186,7 @@ namespace BagSystem.Shop
             {
                 if (!open || sessionVersion != pageSession) return;
                 var result = economy.UseItem(id, count);
+                if (result.Succeeded) view.PlayUseFeedback();
                 windows.ShowResult(result.Succeeded ? "使用成功" : "使用失败", result.Message);
             });
         }

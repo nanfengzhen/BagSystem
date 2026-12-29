@@ -80,6 +80,7 @@ namespace BagSystem.Shop
 
         private async UniTask QueryAsync(int pageSession, int version, CancellationToken pageToken, bool resetScroll)
         {
+            var priorSelectedId = selectedId;
             var timeout = new CancellationTokenSource();
             var linked = CancellationTokenSource.CreateLinkedTokenSource(pageToken, timeout.Token);
             IDisposable timer = null;
@@ -111,7 +112,7 @@ namespace BagSystem.Shop
                     view.Quantity.SetQuantity(quantity);
                 }
                 selectedId = selected == null ? null : selected.productId;
-                RenderSelected();
+                RenderSelected(priorSelectedId != selectedId);
                 RenderStatus();
             }
             catch (OperationCanceledException)
@@ -144,7 +145,7 @@ namespace BagSystem.Shop
             view.RenderQueryState(QueryViewState.Failed, message);
             view.Detail.Clear();
             view.RenderTotal(0, false);
-            if (windows.CurrentPage != ExchangePage.Shop || windows.Dialog.IsOpen || windows.IsRechargeOpen) return;
+            if (windows.CurrentPage != ExchangePage.Shop || windows.Dialog.BlocksInput || windows.IsRechargeOpen) return;
             windows.Dialog.ShowRetry("查询失败", message, () =>
             {
                 if (IsCurrent(pageSession, version) && windows.CurrentPage == ExchangePage.Shop &&
@@ -166,9 +167,9 @@ namespace BagSystem.Shop
             RenderSelected();
         }
 
-        private void RenderSelected()
+        private void RenderSelected(bool animate = true)
         {
-            view.RenderSelection(selectedId);
+            view.RenderSelection(selectedId, animate);
             if (selected == null) view.Detail.Clear();
             else view.Detail.Render(selected, economy.State.Inventory.GetOwned(selected.productId));
             view.RenderTotal(TotalPrice, selected != null);
@@ -183,7 +184,7 @@ namespace BagSystem.Shop
 
         public void RequestPurchase()
         {
-            if (!open || loading || selected == null || view.Dialog.IsOpen || windows.IsRechargeOpen) return;
+            if (!open || loading || selected == null || view.Dialog.BlocksInput || windows.IsRechargeOpen) return;
             var product = selected;
             int count = quantity;
             int pageSession = sessionVersion;
@@ -191,7 +192,11 @@ namespace BagSystem.Shop
             {
                 if (!open || sessionVersion != pageSession) return;
                 var result = economy.Purchase(product.productId, count);
-                if (result.Succeeded) PurchaseConfirmed?.Invoke(product.productId, count);
+                if (result.Succeeded)
+                {
+                    windows.PlayBalanceFeedback();
+                    PurchaseConfirmed?.Invoke(product.productId, count);
+                }
                 windows.ShowResult(result.Succeeded ? "购买成功" : "购买失败", result.Message);
             });
         }

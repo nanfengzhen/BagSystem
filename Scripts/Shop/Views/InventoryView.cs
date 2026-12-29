@@ -8,6 +8,8 @@ namespace BagSystem.Shop
 {
     public sealed class InventoryView : MonoBehaviour
     {
+        [SerializeField] private UIValueFeedback useFeedback;
+        public void PlayUseFeedback() { if (isActiveAndEnabled) useFeedback.Play(); }
         [SerializeField] private CategoryButtonView[] categories;
         [SerializeField] private TMP_Text[] categoryCounts;
         [SerializeField] private TMP_Text heading, capacity, remaining, itemName, itemType, description, owned, useLabel;

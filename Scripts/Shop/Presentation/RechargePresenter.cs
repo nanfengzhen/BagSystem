@@ -46,6 +46,7 @@ namespace BagSystem.Shop
             // 先关闭并解绑，重复点击和结果弹窗都不会再次提交。
             windows.CloseRecharge();
             var result = economy.Recharge(amount);
+            if (result.Succeeded) windows.PlayBalanceFeedback();
             if (!result.Succeeded || !string.IsNullOrEmpty(windows.PersistenceError))
                 windows.ShowResult(result.Succeeded ? "充值成功" : "充值失败", result.Message);
         }

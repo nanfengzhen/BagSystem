@@ -8,7 +8,7 @@ namespace BagSystem.Shop
 {
     public enum ExchangePage { Main, Shop, Inventory }
 
-    // 普通页面互斥，确认层始终高于充值层；隐藏 UI 不销毁应用服务。
+    // Input scope remains owned here throughout both entry and exit transitions.
     public sealed class WindowManager : MonoBehaviour
     {
         [SerializeField] private GameObject uiRoot, mainPage, shopPage, inventoryPage, rechargeLayer;
@@ -21,6 +21,8 @@ namespace BagSystem.Shop
         [SerializeField] private CanvasGroup[] pageInputGroups;
         [SerializeField] private CanvasGroup rechargeInputGroup;
         [SerializeField] private GameObject rechargeFirstSelected;
+        [SerializeField] private UIPanelTransition rechargeTransition;
+        [SerializeField] private UIValueFeedback balanceFeedback;
         public ExchangePage CurrentPage { get; private set; }
         public bool IsRechargeOpen => rechargeLayer.activeSelf;
         public ConfirmDialogView Dialog => dialog;
@@ -32,6 +34,7 @@ namespace BagSystem.Shop
         private void Awake()
         {
             dialog.VisibilityChanged += ModalChanged;
+            rechargeTransition.Changed += UpdateInputScope;
             mainTab.onClick.AddListener(Main);
             shopTab.onClick.AddListener(Shop);
             inventoryTab.onClick.AddListener(Inventory);
@@ -42,6 +45,7 @@ namespace BagSystem.Shop
         private void OnDestroy()
         {
             dialog.VisibilityChanged -= ModalChanged;
+            rechargeTransition.Changed -= UpdateInputScope;
             mainTab.onClick.RemoveListener(Main); shopTab.onClick.RemoveListener(Shop);
             inventoryTab.onClick.RemoveListener(Inventory); rechargeButton.onClick.RemoveListener(OpenRecharge);
             closeButton.onClick.RemoveListener(Back);
@@ -51,7 +55,7 @@ namespace BagSystem.Shop
         private void Inventory() { ShowPage(ExchangePage.Inventory); }
         public void ShowPage(ExchangePage page)
         {
-            if (dialog.IsOpen || IsRechargeOpen) return;
+            if (dialog.BlocksInput || IsRechargeOpen) return;
             uiRoot.SetActive(true);
             CurrentPage = page;
             mainPage.SetActive(page == ExchangePage.Main);
@@ -67,41 +71,49 @@ namespace BagSystem.Shop
         }
         public void OpenRecharge()
         {
-            if (dialog.IsOpen || IsRechargeOpen) return;
-            rechargeLayer.SetActive(true);
+            if (dialog.BlocksInput || IsRechargeOpen) return;
+            rechargeTransition.Show();
             RechargeChanged?.Invoke(true);
             UpdateInputScope();
         }
         public void CloseRecharge()
         {
-            if (!IsRechargeOpen) return;
+            if (!IsRechargeOpen || rechargeTransition.IsClosing) return;
+            // Cancel/unsubscribe immediately; the remaining fade only owns presentation.
             RechargeChanged?.Invoke(false);
-            rechargeLayer.SetActive(false);
+            rechargeTransition.Hide(null);
             UpdateInputScope();
         }
         private void ModalChanged(bool open) { UpdateInputScope(); }
         private void UpdateInputScope()
         {
-            bool modal = dialog.IsOpen;
+            bool modal = dialog.BlocksInput;
             bool recharge = IsRechargeOpen;
             foreach (var group in pageInputGroups) group.interactable = !modal && !recharge;
-            rechargeInputGroup.interactable = !modal;
+            rechargeTransition.SetInputAllowed(!modal);
             var events = EventSystem.current;
-            if (events != null)
-            {
-                events.SetSelectedGameObject(null);
-                events.SetSelectedGameObject(modal ? dialog.DefaultSelection : recharge ? rechargeFirstSelected : mainTab.gameObject);
-            }
+            if (events == null) return;
+            events.SetSelectedGameObject(null);
+            events.SetSelectedGameObject(modal ? dialog.DefaultSelection
+                : recharge ? (rechargeTransition.IsReady ? rechargeFirstSelected : null) : mainTab.gameObject);
         }
         public void Back()
         {
-            if (dialog.IsOpen) { dialog.Hide(); return; }
+            if (dialog.BlocksInput) { dialog.Hide(); return; }
             if (IsRechargeOpen) { CloseRecharge(); return; }
             if (CurrentPage != ExchangePage.Main) ShowPage(ExchangePage.Main);
             else CloseRequested?.Invoke();
         }
-        public void HideUI() { uiRoot.SetActive(false); }
+        public void HideUI()
+        {
+            if (IsRechargeOpen && !rechargeTransition.IsClosing) RechargeChanged?.Invoke(false);
+            rechargeTransition.HideImmediate();
+            dialog.HideImmediate();
+            balanceFeedback.ResetFeedback();
+            uiRoot.SetActive(false);
+        }
         public void RenderBalance(long value) { balanceLabel.text = value.ToString("N0"); }
+        public void PlayBalanceFeedback() { balanceFeedback.Play(); }
         public void SetSaveError(string error)
         {
             PersistenceError = error;
@@ -119,4 +131,3 @@ namespace BagSystem.Shop
         }
     }
 }
-

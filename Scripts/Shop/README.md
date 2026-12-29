@@ -1,3 +1,65 @@
+# 第六步 · DOTween 与 UI 性能分析（当前实现）
+
+更新：2026-12-29。运行入口为 Assets/Scenes/SampleScene.unity；完整入口预制体为 Assets/UISystem/Prefabs/ExchangeApplication.prefab。下方第五步、第四步记录保留为历史记录。
+
+## 已实现
+
+- 官方 DOTween 基础版 **1.3.055**，位于 Assets/Plugins/Demigiant/DOTween。来源：https://dotween.demigiant.com/downloads/DOTween_1_3_055.zip 。UI 模块源码已导入，运行时读回确认 DG.Tweening.DOTweenModuleUI 可用；没有购买 Pro。模块沿用官方默认设置。
+- UIButtonFeedback 继承 Button，保留原生颜色/Sprite 过渡，统一处理悬停、按下、移出、释放、禁用和父 CanvasGroup 状态。按钮根保留射线区域，独立 VisualRoot 承载背景及子图形的轻微缩放。
+- UISelectionFeedback 只改变选中框 CanvasGroup.alpha，不改变虚拟格子根位置、尺寸或 Content。相同身份数量重绑不重播；异步查询恢复相同选中身份时直接定位。身份切换播放短淡入。
+- UIPanelTransition 持有自己的 Sequence，通过版本号废弃旧完成回调。充值层与共用确认/结果层淡入、淡出并缩放内容子节点。进入期间立即遮挡底层，完成后才开放本层操作；退出期间继续遮挡，完成后隐藏。
+- ConfirmDialogView 将逻辑 IsOpen 与视觉 BlocksInput 分开。确认动作在业务执行前清除；业务立即提交一次，新结果可接管同一层，旧淡出不能隐藏新结果。WindowManager 统一协调页面、充值与弹窗输入；充值关闭立即解绑 Presenter，不等待淡出。
+- 购买、充值明确成功后调用余额强调，使用成功后强调背包数量区域。真实余额、库存和生命值立即更新，动画不决定业务及存档。
+- MainView 沿用 RectTransform 宽度血条。首次显示直接定位，后续从当前显示宽度过渡到真实目标。重复目标不重启，停用/销毁停止并定位目标。
+- 各组件仅 Kill(false) 自己持有的 Tween/Sequence；清空、隐藏、回收、重绑、禁用和销毁覆盖复位。顶层动画使用非缩放时间，可在 Time.timeScale=0 时播放。
+- UIMotion.Enabled 是开发期同条件比较开关，不增加玩家页面。切换后新动画按开关执行，已开始的短动画通常在 0.24 秒内完成；比较前等待动画结束。
+
+## 使用与交付位置
+
+在 SampleScene 按 Play，顶栏切换主界面、商城、背包，余额旁加号打开模拟充值。Esc 按最上层优先返回。正式入口仍使用 exchange-save.json，未写入演示余额或库存。
+
+Windows x64 Development Build：Builds/Stage6/BagSystem.exe。最终构建成功，152.09 MB，0 errors / 0 warnings。此为最终选中刷新修正后的构建。Addressables 本地内容已重建，运行时实际加载的新格子反馈引用缺失数为 0。修改 Addressables 格子预制体后需要再次构建本地内容。
+
+Stage6Evidence 保存截图、EditorProfile.raw 以及一分钟 UI 演示。录屏用于说明界面和动效，页面选择由编辑器自动化驱动，不是独立 Player 的真人操作录像，不作为性能采样。
+
+## 实际验证
+
+Unity 2022.3.46f1c1 / Windows 11 10.0.22631 / Intel Core i7-12700H / 16 GB RAM。Game View 使用现有 1920×1080 设计，截图输出 1280×720。默认背包容量 40，商品 10 个。VSync=1、TimeScale=1；暂停检查单独设置 0 后恢复。
+
+1. 运行入口 45 个 UIButtonFeedback，Missing Script=0；通过 Unity API 修改、保存三个运行预制体和 SampleScene，并回读引用。
+2. 使用独立 stage6-validation-20261229-session.json 验证充值：连续确认两次，余额只增加 100。
+3. 买 1 瓶后双确认，余额 90、药水 1，购买成功结果正常保留。使用双确认，生命 50→70，库存归零；再通过数量加号买 3 瓶，余额 60、库存 3。所有这些业务操作均在独立验证存档，不影响正式档。
+4. 结果层接管旧过渡后仍保持可见、可操作。TimeScale=0 时弹窗淡入完成；两次确认对应回调计数 1；结果层正常保留。
+5. 格子直接 RefreshVisible 前后选中 PlayCount=1→1；实际购买刷新后相同商品 PlayCount 仍为 1、选中 alpha=1。
+6. 指针按下后移出并中途禁用，视觉缩放恢复 (1,1,1)，格子根缩放保持 (1,1,1)。
+7. 新 Addressables 格子首次创建 25 个；连续滚动十秒后最多创建 35 个。实际检查新格子 selectionFeedback 缺失数 0；最终一轮运行在关闭前最近五分钟无 Unity 错误。
+8. 血条独立视图检查：显示宽度 646.8，Render 新目标后即时仍为 646.8；TimeScale=0 下完成至 184.8。此过程仅向 View 传入独立状态，业务真实生命仍为 70，随后恢复真实 View。
+
+## 采样结果与限制
+
+以下为编辑器观测，已预热、同一 40 格背包、同样正弦往返滚动十秒。使用 ProfilerRecorder 的 Main Thread 与 GC Allocated In Frame，采样期间 Frame Debugger 已关闭、Deep Profile 未启用。CPU/GC 包含编辑器及自动化工作，记录器创建后的首帧等尖峰未剔除；不能据此判断 Player 性能或宣称改进百分比。
+
+| 动效 | 有效帧数 | 主线程均值 | 主线程最大值 | 每帧 GC 均值 | 每帧 GC 最大值 | 格子创建数 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 开 | 1680 | 5.918 ms | 18.498 ms | 10,519.54 B | 3,315,366 B | 35 |
+| 关 | 1779 | 5.592 ms | 12.681 ms | 9,683.49 B | 2,270,132 B | 35 |
+
+原版仅保留早期快照，不是与最终版严格同条件的十秒采样：背包 CPU Frame 快照 3.55 ms、27 draws，编辑器内存/Profiler环境不同。不得拿它与上表计算优化收益。滚动本身没有逐格入场或循环跳动，因此开/关差值也不能直接当作 Tween 成本。
+
+已保存可载入 Profiler 的 EditorProfile.raw。CPU Timeline 的一个静置商城代表帧（frame 5385）实际观察到：PostLateUpdate.PlayerUpdateCanvases 0.3972 ms；Canvas.SendWillRenderCanvases 0.3736 ms；Layout 0.0095 ms；Canvas.RenderOverlays 0.1704 ms；DOTween Update 0.0015 ms、LateUpdate 0.0045 ms。它们有父子包含关系，不能相加作为总耗时。该代表帧未定位稳定滚动期间具体 GC 分配调用栈，GC 来源仍需更精细的操作区段/调用栈采样。
+
+Frame Debugger 捕获商城代表帧 67 个事件：0–11 为 URP 相机/后处理，12 起为 UGUI.Rendering.RenderOverlays/Canvas.RenderOverlays。当前 Kitwright 接口仅返回事件名，没有逐次绘制材质、纹理或批处理断开原因，因此尚未完成逐批次原因核验。绘制调用数不能代替 CPU/GPU 耗时。检查后已关闭 Frame Debugger。
+
+这次没有凭快照拆 Canvas、改图集或删除布局组件。现有布局、图标 IconLease 释放流程、异步查询和存档机制继续使用。
+
+## 复现步骤与待完成验证
+
+固定设备、分辨率、Development Build、10 商品和 40 格数据。分别记录首次打开与预热：静置→滚动背包十秒→重复弹窗开关→四分类切换→正常购买/使用。动效开与关采用相同步骤、等待旧短动画结束后再采。用 CPU Timeline/Hierarchy 定位 Canvas/布局、文本更新、Bind、资源和存档；对 GC.Alloc 追踪调用栈；内存趋势结合自有句柄与池实例计数判断。
+
+尚未完成：独立 Player 可视操作验收及连接 Profiler 复核、逐场景开关/分类/业务的完整同条件采样、逐绘制事件材质与拆批原因核验、长期资源/Tween积累验证。独立 exe 启动被当前执行环境拒绝（exit 127），不能把成功构建写成完整 Player 运行验收。
+
+---
+
 # 第五步 · Addressables（当前实现）
 
 本节更新于 2026-12-29。下方第四步内容保留为历史记录；其中模拟延迟参数已被本阶段替换。
