@@ -1,0 +1,9 @@
+# 学习用 Addressables 内容，不纳入背包系统仓库
+/AddressableAssetsData/
+/AddressableAssetsData.meta
+/AddressablePrefeb/
+/AddressablePrefeb.meta
+/AddressableScript/
+/AddressableScript.meta
+/Scenes/AddressableApplication.unity
+/Scenes/AddressableApplication.unity.meta
