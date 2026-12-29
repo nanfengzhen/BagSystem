@@ -1,110 +1,248 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using UnityEngine;
 
 namespace BagSystem.Shop
 {
-    public sealed class ShopPresenter : IDisposable     //控制层，处理用户发来信息的调度，进行数据操作，并最后返给视图层，视图层进行下一步操作
+    // 交易保持同步；列表查询只允许当前页面会话中的最新请求提交结果。
+    public sealed class ShopPresenter : IDisposable
     {
         private readonly ShopCatalog catalog;
         private readonly ShopView view;
+        private readonly EconomyService economy;
+        private readonly WindowManager windows;
+        private readonly LocalQueryService queries;
+        private readonly object queryDialogOwner = new object();
+        private CancellationTokenSource session, request;
+        private IReadOnlyList<ShopProduct> products = Array.Empty<ShopProduct>();
+        private ShopCategory category;
+        private int sessionVersion, requestVersion;
+        private bool open, loading;
         private ShopProduct selected;
+        private string selectedId;
         private int quantity = 1;
+        private float savedScrollOffset;
 
         public long TotalPrice => selected == null ? 0 : (long)selected.unitPrice * quantity;
         public event Action<string, int> PurchaseConfirmed;
 
-        public ShopPresenter(ShopCatalog data, ShopView screen) 
+        public ShopPresenter(ShopCatalog data, ShopView screen, EconomyService economy,
+            WindowManager windows, LocalQueryService queries)
         {
-            catalog = data; 
-            view = screen; 
+            catalog = data; view = screen; this.economy = economy;
+            this.windows = windows; this.queries = queries;
         }
-        public void Initialize()
+
+        public void Open()
         {
+            if (open) { RefreshState(); return; }
             catalog.Validate();
-            view.CategoryRequested += SelectCategory; 
-            view.ProductRequested += SelectProduct;     //用户点击商品后的操作
-            view.QuantityChanged += ChangeQuantity;     //用户更改商品的操作
+            open = true;
+            sessionVersion++;
+            session = new CancellationTokenSource();
+            view.CategoryRequested += SelectCategory;
+            view.ProductRequested += SelectProduct;
+            view.QuantityChanged += ChangeQuantity;
             view.PurchaseRequested += RequestPurchase;
-            view.RechargeRequested += ShowRecharge; 
-            view.InventoryRequested += ShowInventory; 
+            view.RechargeRequested += ShowRecharge;
+            view.InventoryRequested += ShowInventory;
             view.CloseRequested += ShowClose;
+            view.RetryRequested += Retry;
+            economy.StateChanged += RefreshState;
             view.Quantity.SetRange(1, catalog.MaxQuantity);
-            view.RenderPreviewStatus(catalog); 
             SelectCategory(ShopCategory.All);
         }
 
-
-        //选择目录后的处理函数
-        public void SelectCategory(ShopCategory category)
+        public void SelectCategory(ShopCategory value)
         {
-            var list = new List<ShopProduct>();
-            foreach (var p in catalog.Products) if (category == ShopCategory.All || p.category == category) list.Add(p);
-            view.RenderProducts(list, category);
-            if (list.Count > 0) SelectProduct(list[0].productId);
-            else { selected = null; view.Detail.Clear(); view.RenderTotal(0, false); }
+            if (!open) return;
+            category = value;
+            selectedId = null;
+            quantity = 1;
+            view.Quantity.SetQuantity(quantity);
+            StartQuery(true);
         }
 
-        //选择商品后的的处理函数
+        private void RefreshState() { if (open) StartQuery(); }
+        private void Retry() { if (open) StartQuery(); }
+
+        private void StartQuery(bool resetScroll = false)
+        {
+            if (windows.Dialog.IsOwnedBy(queryDialogOwner)) windows.Dialog.Hide();
+            if (!loading && products.Count > 0) savedScrollOffset = view.ScrollOffset;
+            if (resetScroll) savedScrollOffset = 0f;
+            int version = ++requestVersion;
+            request?.Cancel();
+            QueryAsync(sessionVersion, version, session.Token, resetScroll).Forget(ReportUnhandledException);
+        }
+
+        private async UniTask QueryAsync(int pageSession, int version, CancellationToken pageToken, bool resetScroll)
+        {
+            var timeout = new CancellationTokenSource();
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(pageToken, timeout.Token);
+            IDisposable timer = null;
+            try
+            {
+                if (!IsCurrent(pageSession, version)) return;
+                request = linked;
+                loading = true;
+                selected = null;
+                products = Array.Empty<ShopProduct>();
+                view.RenderQueryState(QueryViewState.Loading, "正在加载商品…");
+                view.RenderProducts(products, category, false);
+                view.Detail.Clear();
+                view.RenderTotal(0, false);
+                RenderStatus();
+                timer = timeout.CancelAfterSlim(TimeSpan.FromMilliseconds(queries.QueryTimeoutMilliseconds), DelayType.Realtime);
+                var result = await queries.QueryProductsAsync(category, linked.Token);
+                if (!IsCurrent(pageSession, version)) return;
+                products = result;
+                view.RenderQueryState(result.Count == 0 ? QueryViewState.Empty : QueryViewState.Success,
+                    result.Count == 0 ? "这个分类暂无商品。" : string.Empty);
+                view.RenderProducts(result, category, resetScroll, savedScrollOffset);
+                foreach (var product in result)
+                    if (product.productId == selectedId) { selected = product; break; }
+                if (selected == null && result.Count > 0)
+                {
+                    selected = result[0];
+                    quantity = 1;
+                    view.Quantity.SetQuantity(quantity);
+                }
+                selectedId = selected == null ? null : selected.productId;
+                RenderSelected();
+                RenderStatus();
+            }
+            catch (OperationCanceledException)
+            {
+                if (IsCurrent(pageSession, version) && timeout.IsCancellationRequested && !pageToken.IsCancellationRequested)
+                    ShowQueryFailure(pageSession, version, "商品查询超时，请重试。");
+            }
+            catch (Exception exception)
+            {
+                if (IsCurrent(pageSession, version))
+                    ShowQueryFailure(pageSession, version, "商品加载失败：" + exception.Message);
+            }
+            finally
+            {
+                if (IsCurrent(pageSession, version)) { loading = false; request = null; }
+                timer?.Dispose();
+                linked.Dispose();
+                timeout.Dispose();
+            }
+        }
+
+        private bool IsCurrent(int pageSession, int version)
+        { return open && sessionVersion == pageSession && requestVersion == version; }
+
+        private void ShowQueryFailure(int pageSession, int version, string message)
+        {
+            if (!IsCurrent(pageSession, version)) return;
+            selected = null;
+            products = Array.Empty<ShopProduct>();
+            view.RenderQueryState(QueryViewState.Failed, message);
+            view.Detail.Clear();
+            view.RenderTotal(0, false);
+            if (windows.CurrentPage != ExchangePage.Shop || windows.Dialog.IsOpen || windows.IsRechargeOpen) return;
+            windows.Dialog.ShowRetry("查询失败", message, () =>
+            {
+                if (IsCurrent(pageSession, version) && windows.CurrentPage == ExchangePage.Shop &&
+                    !windows.Dialog.IsOpen && !windows.IsRechargeOpen) Retry();
+            }, queryDialogOwner);
+        }
+
         public void SelectProduct(string id)
         {
-            selected = null;
-            foreach (var product in catalog.Products) if (product.productId == id) { selected = product; break; }
-            if (selected == null) throw new ArgumentException("Unknown productId: " + id);
-            quantity = 1; 
+            if (!open || loading) return;
+            ShopProduct product = null;
+            foreach (var candidate in products)
+                if (candidate.productId == id) { product = candidate; break; }
+            if (product == null) return;
+            selected = product;
+            selectedId = id;
+            quantity = 1;
             view.Quantity.SetQuantity(quantity);
-            view.RenderSelection(id); 
-            view.Detail.Render(selected); 
+            RenderSelected();
+        }
+
+        private void RenderSelected()
+        {
+            view.RenderSelection(selectedId);
+            if (selected == null) view.Detail.Clear();
+            else view.Detail.Render(selected, economy.State.Inventory.GetOwned(selected.productId));
+            view.RenderTotal(TotalPrice, selected != null);
+        }
+
+        public void ChangeQuantity(int value)
+        {
+            if (!open || loading || selected == null) return;
+            quantity = Math.Max(1, Math.Min(catalog.MaxQuantity, value));
             view.RenderTotal(TotalPrice, true);
         }
 
-        //选择数量后的处理函数
-        public void ChangeQuantity(int value)
-        { 
-            quantity = Math.Max(1, Math.Min(catalog.MaxQuantity, value)); 
-            view.RenderTotal(TotalPrice, selected != null); 
-        }
-
-        //选择购买后的处理函数
         public void RequestPurchase()
         {
-            if (selected == null || view.Dialog.IsOpen) return;
-            var product = selected; var count = quantity; var total = TotalPrice;
-            view.Dialog.ShowPurchase(product, count, total, () => {
-                PurchaseConfirmed?.Invoke(product.productId, count);
-                view.Dialog.ShowMessage("购买请求预览", "已确认：" + product.displayName + " × " + count
-                    + "\n合计 " + total.ToString("N0") + " 金币\n\n后续可在此接入购买业务。\n本次未扣款，也未增加库存。");
+            if (!open || loading || selected == null || view.Dialog.IsOpen || windows.IsRechargeOpen) return;
+            var product = selected;
+            int count = quantity;
+            int pageSession = sessionVersion;
+            view.Dialog.ShowPurchase(product, count, TotalPrice, () =>
+            {
+                if (!open || sessionVersion != pageSession) return;
+                var result = economy.Purchase(product.productId, count);
+                if (result.Succeeded) PurchaseConfirmed?.Invoke(product.productId, count);
+                windows.ShowResult(result.Succeeded ? "购买成功" : "购买失败", result.Message);
             });
         }
 
-        //选择打开充值的处理函数
-        private void ShowRecharge() 
+        private void ShowRecharge() { windows.OpenRecharge(); }
+
+        public EconomyResult UseItem(string slotId, int count)
         {
-            view.Dialog.ShowMessage("模拟充值入口", "充值界面尚未接入。\n当前余额仅用于商城界面预览。"); 
-        }
-        
-        //选择打开背包的处理函数
-        private void ShowInventory() 
-        {
-            view.Dialog.ShowMessage("背包入口", "背包界面将在下一阶段接入。\n当前仅实现商城界面与购买确认交互。"); 
-        }
-        
-        //选择关闭窗口的处理函数
-        private void ShowClose() 
-        {
-            view.Dialog.ShowMessage("关闭入口", "商城已预留关闭事件。\n接入主界面后，可在此切回上一页面。"); 
+            var result = economy.UseItem(slotId, count);
+            windows.ShowResult(result.Succeeded ? "使用成功" : "使用失败", result.Message);
+            return result;
         }
 
-        //清空事件
-        public void Dispose()
+        private void RenderStatus()
         {
-            view.CategoryRequested -= SelectCategory; 
-            view.ProductRequested -= SelectProduct;
-            view.QuantityChanged -= ChangeQuantity; 
-            view.PurchaseRequested -= RequestPurchase;
-            view.RechargeRequested -= ShowRecharge; 
-            view.InventoryRequested -= ShowInventory; 
-            view.CloseRequested -= ShowClose;
-            view.Dialog.Hide();
+            var state = economy.State;
+            view.RenderStatus(state.Wallet.Balance, state.Inventory.UsedSlots, state.Inventory.Capacity);
         }
+
+        private void ShowInventory() { windows.ShowPage(ExchangePage.Inventory); }
+        private void ShowClose() { windows.Back(); }
+        private static void ReportUnhandledException(Exception exception) { Debug.LogException(exception); }
+
+        public void Close()
+        {
+            if (!open) return;
+            open = false;
+            sessionVersion++;
+            requestVersion++;
+            if (windows.Dialog.IsOwnedBy(queryDialogOwner)) windows.Dialog.Hide();
+            session.Cancel();
+            session.Dispose();
+            session = null;
+            request = null;
+            loading = false;
+            selected = null;
+            products = Array.Empty<ShopProduct>();
+            economy.StateChanged -= RefreshState;
+            view.CategoryRequested -= SelectCategory;
+            view.ProductRequested -= SelectProduct;
+            view.QuantityChanged -= ChangeQuantity;
+            view.PurchaseRequested -= RequestPurchase;
+            view.RechargeRequested -= ShowRecharge;
+            view.InventoryRequested -= ShowInventory;
+            view.CloseRequested -= ShowClose;
+            view.RetryRequested -= Retry;
+            view.RenderProducts(products, category, false);
+            view.Detail.Clear();
+            view.RenderTotal(0, false);
+        }
+
+        public void Dispose() { Close(); }
     }
 }

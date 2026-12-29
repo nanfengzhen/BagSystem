@@ -16,11 +16,13 @@ MonoBehaviour:
   - productId: item_001_health_potion
     displayName: "\u751F\u547D\u836F\u6C34"
     icon: {fileID: 21300000, guid: 56b19f02a900407488af998641c66c72, type: 3}
-    description: "\u6062\u590D 100 \u70B9\u751F\u547D\u503C\u3002\n\u65C5\u9014\u4E2D\u4E0D\u53EF\u7F3A\u5C11\u7684\u8865\u7ED9\u3002"
+    description: "\u6062\u590D 20 \u70B9\u751F\u547D\u503C\u3002\n\u65C5\u9014\u4E2D\u4E0D\u53EF\u7F3A\u5C11\u7684\u8865\u7ED9\u3002"
     typeLabel: "\u666E\u901A \xB7 \u6D88\u8017\u54C1"
     category: 1
     unitPrice: 10
-    previewOwned: 8
+    maxStack: 99
+    useEffect: 1
+    restoreHealth: 20
     typeColor: {r: 0.7294118, g: 0.7764706, b: 0.8352941, a: 1}
   - productId: item_002_mana_potion
     displayName: "\u9B54\u529B\u836F\u6C34"
@@ -29,7 +31,9 @@ MonoBehaviour:
     typeLabel: "\u666E\u901A \xB7 \u6D88\u8017\u54C1"
     category: 1
     unitPrice: 15
-    previewOwned: 5
+    maxStack: 99
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.7294118, g: 0.7764706, b: 0.8352941, a: 1}
   - productId: item_003_adventurer_sword
     displayName: "\u65C5\u884C\u8005\u957F\u5251"
@@ -38,7 +42,9 @@ MonoBehaviour:
     typeLabel: "\u7A00\u6709 \xB7 \u6B66\u5668"
     category: 2
     unitPrice: 240
-    previewOwned: 0
+    maxStack: 1
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.5294118, g: 0.69803923, b: 0.8784314, a: 1}
   - productId: item_004_guardian_shield
     displayName: "\u5B88\u536B\u8005\u4E4B\u76FE"
@@ -47,7 +53,9 @@ MonoBehaviour:
     typeLabel: "\u7A00\u6709 \xB7 \u88C5\u5907"
     category: 2
     unitPrice: 180
-    previewOwned: 0
+    maxStack: 1
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.5294118, g: 0.69803923, b: 0.8784314, a: 1}
   - productId: item_005_return_scroll
     displayName: "\u56DE\u57CE\u5377\u8F74"
@@ -56,7 +64,9 @@ MonoBehaviour:
     typeLabel: "\u7CBE\u826F \xB7 \u9053\u5177"
     category: 1
     unitPrice: 50
-    previewOwned: 2
+    maxStack: 99
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.54509807, g: 0.7764706, b: 0.7254902, a: 1}
   - productId: item_006_amethyst
     displayName: "\u7D2B\u6676\u788E\u7247"
@@ -65,7 +75,9 @@ MonoBehaviour:
     typeLabel: "\u53F2\u8BD7 \xB7 \u6750\u6599"
     category: 3
     unitPrice: 80
-    previewOwned: 3
+    maxStack: 99
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.7411765, g: 0.627451, b: 0.8980392, a: 1}
   - productId: item_007_coin_pouch
     displayName: "\u91D1\u5E01\u888B"
@@ -74,7 +86,9 @@ MonoBehaviour:
     typeLabel: "\u666E\u901A \xB7 \u9053\u5177"
     category: 3
     unitPrice: 100
-    previewOwned: 0
+    maxStack: 99
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.7294118, g: 0.7764706, b: 0.8352941, a: 1}
   - productId: item_008_chest_key
     displayName: "\u5B9D\u7BB1\u94A5\u5319"
@@ -83,7 +97,9 @@ MonoBehaviour:
     typeLabel: "\u7CBE\u826F \xB7 \u9053\u5177"
     category: 3
     unitPrice: 60
-    previewOwned: 1
+    maxStack: 99
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.54509807, g: 0.7764706, b: 0.7254902, a: 1}
   - productId: item_009_stamina_potion
     displayName: "\u4F53\u529B\u836F\u6C34"
@@ -92,7 +108,9 @@ MonoBehaviour:
     typeLabel: "\u666E\u901A \xB7 \u6D88\u8017\u54C1"
     category: 1
     unitPrice: 20
-    previewOwned: 2
+    maxStack: 99
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.7294118, g: 0.7764706, b: 0.8352941, a: 1}
   - productId: item_010_upgrade_stone
     displayName: "\u5F3A\u5316\u77F3"
@@ -101,18 +119,8 @@ MonoBehaviour:
     typeLabel: "\u7A00\u6709 \xB7 \u6750\u6599"
     category: 3
     unitPrice: 120
-    previewOwned: 4
-    typeColor: {r: 0.5294118, g: 0.69803923, b: 0.8784314, a: 1}
-  - productId: item_011_upgrade_stone
-    displayName: "\u5F3A\u5316\u77F3"
-    icon: {fileID: 21300000, guid: 93446c86107f21048b275e3f25007e99, type: 3}
-    description: "\u523B\u6709\u91D1\u5C5E\u94ED\u724C\u7684\u77F3\u6750\u3002\n\u5F3A\u5316\u6548\u679C\u5C1A\u672A\u63A5\u5165\u3002"
-    typeLabel: "\u7A00\u6709 \xB7 \u6750\u6599"
-    category: 3
-    unitPrice: 120
-    previewOwned: 4
+    maxStack: 99
+    useEffect: 0
+    restoreHealth: 0
     typeColor: {r: 0.5294118, g: 0.69803923, b: 0.8784314, a: 1}
   maxQuantity: 99
-  previewBalance: 1280
-  previewUsedSlots: 18
-  previewCapacity: 40

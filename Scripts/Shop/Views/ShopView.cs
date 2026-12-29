@@ -6,6 +6,14 @@ using UnityEngine.UI;
 
 namespace BagSystem.Shop
 {
+    public enum QueryViewState
+    {
+        Loading,
+        Success,
+        Empty,
+        Failed
+    }
+
     public sealed class ShopView : MonoBehaviour        //视图层，负责渲染UI相关事宜，不负责处理用户数据
     {
         [SerializeField] private RectTransform content;
@@ -18,17 +26,25 @@ namespace BagSystem.Shop
         [SerializeField] private ConfirmDialogView dialog;
 
         [SerializeField] private TMP_Text balance, capacity, productCount, purchaseLabel, previewStatus;
+        [SerializeField] private TMP_Text queryStatus;
         [SerializeField] private Image capacityFill;
         [SerializeField] private Button purchase, recharge, inventoryTab, close;
+        [SerializeField] private Button retry;
         private readonly List<ProductCardView> cards = new List<ProductCardView>();
+        private QueryViewState queryState = QueryViewState.Loading;
 
         public event Action<ShopCategory> CategoryRequested;
         public event Action<string> ProductRequested;       //点击商品后的请求事件
         public event Action<int> QuantityChanged;
         public event Action PurchaseRequested, RechargeRequested, InventoryRequested, CloseRequested;
+        public event Action RetryRequested;
+
+
+        //提供对外引用
         public QuantitySelectorView Quantity => quantity;
         public ConfirmDialogView Dialog => dialog;
         public ProductDetailView Detail => detail;
+        public float ScrollOffset => content.anchoredPosition.y;
 
         private void Awake()
         {
@@ -39,6 +55,7 @@ namespace BagSystem.Shop
             recharge.onClick.AddListener(OnRecharge);
             inventoryTab.onClick.AddListener(OnInventory); 
             close.onClick.AddListener(OnClose);
+            if (retry != null) retry.onClick.AddListener(OnRetry);
         }
         private void OnDestroy()
         {
@@ -48,6 +65,7 @@ namespace BagSystem.Shop
             if (recharge != null) recharge.onClick.RemoveListener(OnRecharge);
             if (inventoryTab != null) inventoryTab.onClick.RemoveListener(OnInventory);
             if (close != null) close.onClick.RemoveListener(OnClose);
+            if (retry != null) retry.onClick.RemoveListener(OnRetry);
         }
 
         //负责目录切换
@@ -69,7 +87,7 @@ namespace BagSystem.Shop
             PurchaseRequested?.Invoke(); 
         }
 
-        //负责转达打开充值
+        //负责转达打开充值具体业务
         private void OnRecharge() 
         {
             RechargeRequested?.Invoke(); 
@@ -77,6 +95,7 @@ namespace BagSystem.Shop
 
         //负责转达打开背包
         private void OnInventory() { InventoryRequested?.Invoke(); }
+        private void OnRetry() { RetryRequested?.Invoke(); }
         private void OnClose() 
         {
             CloseRequested?.Invoke(); 
@@ -88,51 +107,84 @@ namespace BagSystem.Shop
             ProductRequested?.Invoke(id); 
         }    
 
-        
-        //渲染商品
-        public void RenderProducts(IReadOnlyList<ShopProduct> products, ShopCategory selected)
+        public void RenderQueryState(QueryViewState state, string message)
         {
-            //更新卡片
-            foreach (var card in cards)
-            { card.Clicked -= OnProduct; card.gameObject.SetActive(false); Destroy(card.gameObject); }
-            cards.Clear();
-
-            //更新对应卡片商品
-            foreach (var product in products)
+            queryState = state;
+            if (queryStatus != null)
             {
-                var card = Instantiate(cardPrefab, content, false);
-                card.name = "Product_" + product.productId; card.gameObject.SetActive(true);
-                card.Bind(product); 
-                card.Clicked += OnProduct;  //绑定对应的接收请求事件具体要做什么
-                cards.Add(card);
+                queryStatus.text = message;
+                queryStatus.gameObject.SetActive(state != QueryViewState.Success || !string.IsNullOrEmpty(message));
+            }
+            if (retry != null)
+            {
+                retry.gameObject.SetActive(state == QueryViewState.Failed);
+                retry.interactable = state == QueryViewState.Failed;
+            }
+            if (state == QueryViewState.Success) return;
+            foreach (var card in cards)
+            {
+                card.Clicked -= OnProduct;
+                card.Clear();
+                card.gameObject.SetActive(false);
+            }
+            productCount.text = "0 件商品  ·  默认排序";
+            RenderTotal(0, false);
+        }
+
+        
+        //提供渲染商品的方法
+        public void RenderProducts(IReadOnlyList<ShopProduct> products, ShopCategory selected, bool resetScroll = true, float? restoredScrollOffset = null)
+        {
+            // 按商品卡样式保留实例；分类切换只归还和重新绑定。
+            foreach (var card in cards)
+            { card.Clicked -= OnProduct; card.Clear(); card.gameObject.SetActive(false); }
+            for (int i = 0; i < products.Count; i++)
+            {
+                if (i >= cards.Count) cards.Add(Instantiate(cardPrefab, content, false));
+                var card = cards[i];
+                var product = products[i];
+                card.name = "Product_" + product.productId;
+                card.Bind(product);
+                card.Clicked += OnProduct;
+                card.gameObject.SetActive(queryState == QueryViewState.Success);
             }
             foreach (var category in categories) category.SetSelected(category.Category == selected);
             productCount.text = products.Count + " 件商品  ·  默认排序";
             var scroll = content.GetComponentInParent<ScrollRect>();
-            if (scroll != null) scroll.verticalNormalizedPosition = 1f;
             LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            if (scroll != null)
+            {
+                if (resetScroll) scroll.verticalNormalizedPosition = 1f;
+                else if (restoredScrollOffset.HasValue)
+                {
+                    float maxY = Mathf.Max(0f, content.rect.height - scroll.viewport.rect.height);
+                    content.anchoredPosition = new Vector2(content.anchoredPosition.x, Mathf.Clamp(restoredScrollOffset.Value, 0f, maxY));
+                }
+            }
         }
 
 
-        //渲染选中的商品
+        //提供渲染选中的商品的方法
         public void RenderSelection(string id)
         { foreach (var card in cards) card.SetSelected(card.name == "Product_" + id); }
 
-        //渲染预览数据
-        public void RenderPreviewStatus(ShopCatalog data)
+        //提供渲染玩家运行时数据的方法
+        public void RenderStatus(long currentBalance, int usedSlots, int totalCapacity)
         {
-            balance.text = data.PreviewBalance.ToString("N0");
-            capacity.text = data.PreviewUsedSlots + " / " + data.PreviewCapacity;
-            capacityFill.fillAmount = (float)data.PreviewUsedSlots / data.PreviewCapacity;
-            previewStatus.text = "UI PREVIEW  ·  余额 / 持有量 / 容量均为预览数据";
+            balance.text = currentBalance.ToString("N0");
+            capacity.text = usedSlots + " / " + totalCapacity;
+            capacityFill.fillAmount = (float)usedSlots / totalCapacity;
+            previewStatus.text = "余额 / 持有量 / 容量实时更新";
         }
 
-        //渲染UI
+        //提供渲染UI的方法
         public void RenderTotal(long total, bool enabled)
         { 
+            enabled = enabled && queryState == QueryViewState.Success;
             purchase.interactable = enabled; 
             purchaseLabel.text = enabled ? "购买  /  " + total.ToString("N0") 
                 + " 金币" : "请选择商品"; quantity.SetInteractable(enabled); 
         }
     }
 }
+

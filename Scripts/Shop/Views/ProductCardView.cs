@@ -1,4 +1,4 @@
-using System;
+ï»¿using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,7 +14,7 @@ namespace BagSystem.Shop
         private string productId;
         public event Action<string> Clicked;
 
-        //³õÊ¼»¯°´Å¥
+        //åˆå§‹åŒ–æŒ‰é’®
         private void Awake() 
         { 
             button.onClick.AddListener(HandleClick); 
@@ -24,13 +24,13 @@ namespace BagSystem.Shop
             if (button != null) button.onClick.RemoveListener(HandleClick); 
         }
 
-        //µã»÷°´Å¥´¥·¢·¢ËÍÇëÇó
+        //ç‚¹å‡»æŒ‰é’®ï¼Œè§¦å‘å¯¹åº”çš„ç‚¹å‡»äº‹ä»¶
         private void HandleClick() 
         { 
             Clicked?.Invoke(productId);
         }
 
-        //¸üĞÂ¶ÔÓ¦µÄÉÌÆ·ĞÅÏ¢
+        //æ›´æ–°å¯¹åº”çš„å•†å“ä¿¡æ¯
         public void Bind(ShopProduct p)
         {
             productId = p.productId;
@@ -41,9 +41,16 @@ namespace BagSystem.Shop
             price.text = p.unitPrice.ToString("N0");
             SetSelected(false);
         }
+        public void Clear()
+        {
+            Clicked = null; productId = null; icon.sprite = null;
+            title.text = type.text = price.text = string.Empty;
+            SetSelected(false);
+        }
         public void SetSelected(bool selected)
         { 
             selectionBorder.SetActive(selected); selectedTag.SetActive(selected); 
         }
     }
 }
+

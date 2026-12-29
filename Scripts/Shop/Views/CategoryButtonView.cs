@@ -1,4 +1,4 @@
-using System;
+ï»¿using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,7 +16,7 @@ namespace BagSystem.Shop
         private void Awake() { button.onClick.AddListener(HandleClick); }
         private void OnDestroy() { if (button != null) button.onClick.RemoveListener(HandleClick); }
         
-        //´¦ÀíÄ¿Â¼ÇĞ»»
+        //å¤„ç†ç›®å½•åˆ‡æ¢
         private void HandleClick() 
         { 
             Clicked?.Invoke(category); 

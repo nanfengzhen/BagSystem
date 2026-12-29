@@ -8,13 +8,13 @@ namespace BagSystem.Shop
     {
         [SerializeField] private Image icon;
         [SerializeField] private TMP_Text title, type, description, unitPrice, owned;
-        public void Render(ShopProduct p)
+        public void Render(ShopProduct p, long ownedQuantity)
         {
             icon.enabled = true; icon.sprite = p.icon;
             title.text = p.displayName; type.text = p.typeLabel;
             description.text = p.description;
             unitPrice.text = "单价  " + p.unitPrice.ToString("N0") + " 金币";
-            owned.text = "已拥有  " + p.previewOwned;
+            owned.text = "已拥有  " + ownedQuantity;
         }
         public void Clear()
         {

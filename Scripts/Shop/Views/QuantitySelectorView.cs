@@ -1,4 +1,4 @@
-using System;
+锘縰sing System;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
@@ -15,7 +15,8 @@ namespace BagSystem.Shop
         public event Action<int> Changed;
         private void Awake()
         {
-            minus.onClick.AddListener(Decrease); plus.onClick.AddListener(Increase);
+            minus.onClick.AddListener(Decrease);
+            plus.onClick.AddListener(Increase);
             input.onEndEdit.AddListener(CommitInput);
             input.contentType = TMP_InputField.ContentType.IntegerNumber;
             input.characterLimit = 6;
@@ -27,13 +28,13 @@ namespace BagSystem.Shop
             if (input != null) input.onEndEdit.RemoveListener(CommitInput);
         }
 
-        //减少商品
+        //鍑忓皯鍟嗗搧
         private void Decrease() 
         {
             SetQuantity(value - 1, true); 
         }
 
-        //增加商品
+        //澧炲姞鍟嗗搧
         private void Increase() 
         {
             SetQuantity(value + 1, true); 
@@ -45,21 +46,21 @@ namespace BagSystem.Shop
             SetQuantity(int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed) ? parsed : minimum, true);
         }
 
-        //设置范围
+        //璁剧疆鑼冨洿
         public void SetRange(int min, int max)
         { minimum = min; maximum = max; SetQuantity(value); }
 
-        //设置购买数量
+        //璁剧疆璐拱鏁伴噺
         public void SetQuantity(int quantity, bool notify = false)
         {
             value = Mathf.Clamp(quantity, minimum, maximum);
             input.SetTextWithoutNotify(value.ToString());
-            minus.interactable = value > minimum;       //interactable表明了是否还可以继续点击
+            minus.interactable = value > minimum;       //interactable琛ㄦ槑浜嗘槸鍚﹁繕鍙互缁х画鐐瑰嚮
             plus.interactable = value < maximum;
             if (notify) Changed?.Invoke(value);
         }
 
-        //设置
+        //璁剧疆
         public void SetInteractable(bool enabled)
         { input.interactable = enabled; minus.interactable = enabled && value > minimum; plus.interactable = enabled && value < maximum; }
     }
