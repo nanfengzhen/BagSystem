@@ -215,13 +215,15 @@ namespace BagSystem.Shop
         private void ShowClose() { windows.Back(); }
         private static void ReportUnhandledException(Exception exception) { Debug.LogException(exception); }
 
-        public void Close()
+        public void Close() { Close(true); }
+
+        private void Close(bool render)
         {
             if (!open) return;
             open = false;
             sessionVersion++;
             requestVersion++;
-            if (windows.Dialog.IsOwnedBy(queryDialogOwner)) windows.Dialog.Hide();
+            if (windows != null && windows.Dialog != null && windows.Dialog.IsOwnedBy(queryDialogOwner)) windows.Dialog.Hide();
             session.Cancel();
             session.Dispose();
             session = null;
@@ -238,11 +240,14 @@ namespace BagSystem.Shop
             view.InventoryRequested -= ShowInventory;
             view.CloseRequested -= ShowClose;
             view.RetryRequested -= Retry;
-            view.RenderProducts(products, category, false);
-            view.Detail.Clear();
-            view.RenderTotal(0, false);
+            if (render && view != null)
+            {
+                view.RenderProducts(products, category, false);
+                view.Detail.Clear();
+                view.RenderTotal(0, false);
+            }
         }
 
-        public void Dispose() { Close(); }
+        public void Dispose() { Close(false); }
     }
 }

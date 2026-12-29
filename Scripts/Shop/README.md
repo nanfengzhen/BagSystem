@@ -1,3 +1,26 @@
+# 第五步 · Addressables（当前实现）
+
+本节更新于 2026-12-29。下方第四步内容保留为历史记录；其中模拟延迟参数已被本阶段替换。
+
+- ShopProduct 使用 AssetReferenceSprite iconReference，10 个商品配置已迁移。
+- AddressableIconService 通过 LoadAssetAsync<Sprite> + UniTask 等待真实资源；IconLease 明确显示使用权。
+- ProductCardView、ProductDetailView、InventoryCellView、InventoryView 详情统一异步绑定、占位、失败重试、独立取消和身份校验。
+- 同次 OpenUI → CloseUI 共享已完成/未完成加载；切页不清缓存，整套 UI 关闭后清理。
+- LocalQueryService 只读真实内存商品/库存，删除模拟 Delay 和失败计数；加载时间由图标及格子预制体实际读取决定。
+- InventoryCell.prefab 通过 Addressables 加载一次，普通 Instantiate 建虚拟格子池；回收 Clear + 隐藏，整套 UI 关闭销毁克隆后释放预制体句柄。
+- 本地组 Shop Icons Local / Shop UI Local，标签 shop-icons / shop-ui。保留原有实验组，DisableCatalogUpdateOnStartup=true。
+- 本地内容构建成功，编辑器保留 Use Existing Build。Windows x64 Player 构建成功（0 errors / 0 warnings），位置 Builds/Stage5/BagSystem.exe。
+
+实际包运行：商城 10 次加载供 11 处显示共享；背包切入后仍 10 次加载；格子预制体 1 次加载、25 个可见实例。8 轮切页和选择没有增加实际加载或格子数。整套 UI 关闭后图标 10/10 加载/释放，克隆归零后预制体 1/1。加载中关闭的后续检查累计 22/22 加载/释放，缓存与使用权归零。错误资源键显示占位/重试并释放失败句柄。
+
+独立内存业务验证：充值 100 → 买 3 瓶 → 用 1 瓶，余额 70、药水 2、生命 70。未向正式进度注入验证数据。最终场景恢复 exchange-save.json、退出 Play、保存且未脏。10 个配置校验通过，Missing Script=0，UI 预制体商品图片直接引用=0，Catalog 商品图片直接依赖=0。
+
+验证边界：Player 已启动并生成启动日志，独立 Player 的商城/背包可视交互未完成验收；Use Existing Build 实际包路径已验收。未采集 Addressables Profiler 模块，不以总内存变化判断泄漏。应用退出停止 PlayerLoop 时的未完成加载只能随进程终止回收；常规 CloseUI 的完成后显式释放已验证。
+
+使用：SampleScene → Play → 商城/背包。改图标、分组或预制体后先重建 Addressables 内容。真实资源本地读取很快时，不会人为延长加载提示。
+
+---
+
 # 商城与背包系统 · 第四步（UniTask）
 
 打开 `Assets/Scenes/SampleScene.unity`，点击 Play。场景默认显示主界面。

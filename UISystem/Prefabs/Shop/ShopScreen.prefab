@@ -5260,11 +5260,13 @@ MonoBehaviour:
   productCount: {fileID: 4331298843207590715}
   purchaseLabel: {fileID: 8218385059891483210}
   previewStatus: {fileID: 5736662931721251533}
+  queryStatus: {fileID: 0}
   capacityFill: {fileID: 9062371494212875323}
   purchase: {fileID: 6158200092447492575}
   recharge: {fileID: 4604133744419766631}
   inventoryTab: {fileID: 417893469712265480}
   close: {fileID: 6286245167570294967}
+  retry: {fileID: 0}
 --- !u!114 &7746576694152651692
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5299,6 +5301,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   catalog: {fileID: 11400000, guid: 4af163344cda11a4398fe16dc6a17e59, type: 2}
   view: {fileID: 1833488808143697531}
+  mainView: {fileID: 0}
+  inventoryView: {fileID: 0}
+  rechargeView: {fileID: 0}
+  windows: {fileID: 0}
+  healthPotionProductId: 
+  saveFileName: exchange-save.json
+  initialBalance: 0
+  inventoryCapacity: 40
+  initialHealth: 50
+  maxHealth: 100
+  querySettings:
+    queryTimeoutMilliseconds: 10000
 --- !u!1 &5437480327382869564
 GameObject:
   m_ObjectHideFlags: 0
@@ -6358,7 +6372,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7081497243488006103}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
@@ -6371,7 +6385,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 56b19f02a900407488af998641c66c72, type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 0
   m_PreserveAspect: 1
   m_FillCenter: 1
@@ -8892,8 +8906,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: b168c19702b4dac47b5008c6381d5e40,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -9092,8 +9105,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: e3818a3e701837d49bdb8437488a3cc1,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -9292,8 +9304,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: bc46944ee963bbd4aa24c623616f4a1e,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -9492,8 +9503,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 93446c86107f21048b275e3f25007e99,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -9692,8 +9702,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 0938bb90599b41741913f51da9ffd11e,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -9892,8 +9901,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 232353004394f394d80bc6eaf768d7e5,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -10092,8 +10100,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 58fde05a371fcb24284863d563e9a9aa,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -10297,8 +10304,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 56b19f02a900407488af998641c66c72,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -10492,8 +10498,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: f0b4aca5866d24444abd68ccf710e232,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name
@@ -10692,8 +10697,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 463e41a6a3f31d84891cb868df87687e,
-        type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 6309110438054832017, guid: 4bdadf9ec3c87644b92832d7df4b3bbc,
         type: 3}
       propertyPath: m_Name

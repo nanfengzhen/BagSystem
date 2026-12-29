@@ -1,6 +1,4 @@
 using System;
-using System.Threading;
-using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,12 +13,10 @@ namespace BagSystem.Shop
         [SerializeField] private GameObject selectionBorder, quantityBadge;
 
         private string slotId;
-        private string productId;
         private Action<string> onClick;
         private bool hasItem;
-        private LocalQueryService queries;
-        private CancellationTokenSource iconCancellation;
-        private int bindVersion;
+        private AddressableIconBinding iconBinding;
+        public event Action<string> IconFailed;
 
         private void Awake()
         {
@@ -29,20 +25,32 @@ namespace BagSystem.Shop
 
         private void OnDestroy()
         {
-            CancelIconLoad();
+            iconBinding?.Dispose();
             if (button != null) button.onClick.RemoveListener(HandleClick);
             onClick = null;
         }
 
         private void OnDisable()
         {
-            CancelIconLoad();
+            iconBinding?.Clear();
         }
 
-        public void ConfigureIconLoader(LocalQueryService queries)
+        public void ConfigureIconLoader(AddressableIconService loader)
         {
-            this.queries = queries;
+            EnsureIconBinding().Configure(loader);
         }
+
+        private AddressableIconBinding EnsureIconBinding()
+        {
+            if (iconBinding == null)
+            {
+                iconBinding = new AddressableIconBinding(icon, this);
+                iconBinding.Failed += OnIconFailed;
+            }
+            return iconBinding;
+        }
+
+        private void OnIconFailed(string message) { IconFailed?.Invoke(message); }
 
         private void HandleClick()
         {
@@ -52,7 +60,6 @@ namespace BagSystem.Shop
         public void Bind(ShopProduct product, string slotId, int quantity, bool selected,
             Action<string> onClick)
         {
-            CancelIconLoad();
             if (product == null)
             {
                 Clear();
@@ -61,57 +68,26 @@ namespace BagSystem.Shop
 
             hasItem = true;
             this.slotId = slotId;
-            productId = product.productId;
             this.onClick = onClick;
-            icon.sprite = null;
-            icon.enabled = false;
+            EnsureIconBinding().Bind(product, slotId + ":" + product.productId);
             quantityLabel.text = quantity.ToString();
             quantityLabel.enabled = true;
             quantityBadge.SetActive(true);
             button.interactable = true;
             SetSelected(selected);
-            iconCancellation = new CancellationTokenSource();
-            LoadIconAsync(product, slotId, bindVersion, iconCancellation.Token)
-                .Forget(exception => Debug.LogException(exception, this));
         }
 
         public void Clear()
         {
-            CancelIconLoad();
+            EnsureIconBinding().Clear();
             hasItem = false;
             slotId = null;
-            productId = null;
             onClick = null;
-            icon.sprite = null;
-            icon.enabled = false;
             quantityLabel.text = string.Empty;
             quantityLabel.enabled = false;
             quantityBadge.SetActive(false);
             button.interactable = false;
             SetSelected(false);
-        }
-
-        private async UniTask LoadIconAsync(ShopProduct product, string requestedSlotId,
-            int version, CancellationToken cancellationToken)
-        {
-            try
-            {
-                var sprite = await queries.LoadIconAsync(product, cancellationToken);
-                if (cancellationToken.IsCancellationRequested || version != bindVersion ||
-                    !hasItem || slotId != requestedSlotId || productId != product.productId) return;
-                icon.sprite = sprite;
-                icon.enabled = sprite != null;
-            }
-            catch (OperationCanceledException) { }
-        }
-
-        private void CancelIconLoad()
-        {
-            unchecked { bindVersion++; }
-            if (iconCancellation == null) return;
-            iconCancellation.Cancel();
-            iconCancellation.Dispose();
-            iconCancellation = null;
         }
 
         public void SetSelected(bool selected)

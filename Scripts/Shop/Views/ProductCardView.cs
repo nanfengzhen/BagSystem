@@ -12,7 +12,9 @@ namespace BagSystem.Shop
         [SerializeField] private TMP_Text title, type, price;
         [SerializeField] private GameObject selectionBorder, selectedTag;
         private string productId;
+        private AddressableIconBinding iconBinding;
         public event Action<string> Clicked;
+        public event Action<string> IconFailed;
 
         //初始化按钮
         private void Awake() 
@@ -21,8 +23,27 @@ namespace BagSystem.Shop
         }
         private void OnDestroy() 
         { 
+            iconBinding?.Dispose();
             if (button != null) button.onClick.RemoveListener(HandleClick); 
         }
+        private void OnDisable() { iconBinding?.Clear(); }
+
+        public void ConfigureIconLoader(AddressableIconService loader)
+        {
+            EnsureIconBinding().Configure(loader);
+        }
+
+        private AddressableIconBinding EnsureIconBinding()
+        {
+            if (iconBinding == null)
+            {
+                iconBinding = new AddressableIconBinding(icon, this);
+                iconBinding.Failed += OnIconFailed;
+            }
+            return iconBinding;
+        }
+
+        private void OnIconFailed(string message) { IconFailed?.Invoke(message); }
 
         //点击按钮，触发对应的点击事件
         private void HandleClick() 
@@ -34,7 +55,7 @@ namespace BagSystem.Shop
         public void Bind(ShopProduct p)
         {
             productId = p.productId;
-            icon.sprite = p.icon;
+            EnsureIconBinding().Bind(p, p.productId);
             title.text = p.displayName;
             type.text = p.typeLabel;
             type.color = p.typeColor;
@@ -43,7 +64,7 @@ namespace BagSystem.Shop
         }
         public void Clear()
         {
-            Clicked = null; productId = null; icon.sprite = null;
+            Clicked = null; productId = null; EnsureIconBinding().Clear();
             title.text = type.text = price.text = string.Empty;
             SetSelected(false);
         }

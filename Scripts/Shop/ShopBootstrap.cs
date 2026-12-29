@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace BagSystem.Shop
 {
@@ -19,7 +20,8 @@ namespace BagSystem.Shop
         [SerializeField, Min(1)] private int inventoryCapacity = 40;
         [SerializeField, Min(0)] private int initialHealth = 50;
         [SerializeField, Min(1)] private int maxHealth = 100;
-        [SerializeField] private QuerySimulationSettings querySimulation = new QuerySimulationSettings();
+        [FormerlySerializedAs("querySimulation"), SerializeField] private QuerySettings querySettings = new QuerySettings();
+        public AddressableIconService Icons { get; private set; }
         public LocalQueryService Queries { get; private set; }
         private MainPresenter main;
         private ShopPresenter shop;
@@ -41,7 +43,7 @@ namespace BagSystem.Shop
 
                 State = saves.LoadOrCreate(() => new PlayerState(initialBalance, inventoryCapacity, initialHealth, maxHealth));
                 Economy = new EconomyService(catalog, State);
-                Queries = new LocalQueryService(catalog, State, querySimulation);
+                Queries = new LocalQueryService(catalog, State, querySettings);
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException || exception is InvalidOperationException)
             { startupError = exception.Message; }
@@ -56,6 +58,10 @@ namespace BagSystem.Shop
                 windows.Dialog.ShowMessage("存档恢复失败", startupError + "\n\n未创建新进度，也不会覆盖原存档。请检查：\n" + SavePath);
                 return;
             }
+            Icons = new AddressableIconService();
+            Icons.OpenSession();
+            view.ConfigureIconLoader(Icons);
+            inventoryView.ConfigureIconLoader(Icons);
             var potion = catalog.FindProduct(healthPotionProductId);        //找到所有生命药水
             main = new MainPresenter(mainView, Economy, windows, potion);
             shop = new ShopPresenter(catalog, view, Economy, windows, Queries);
@@ -109,8 +115,16 @@ namespace BagSystem.Shop
             if (!SaveProgress()) { windows.ShowResult("保存失败", "界面保持打开，请排除文件写入问题后重试关闭。"); return; }
             main.Close(); shop.Close(); inventory.Close();
             windows.HideUI();
+            inventoryView.ClearCellSubscriptions();
+            inventoryView.Grid.ClosePool();
+            Icons.CloseSession();
         }
-        public void OpenUI() { if (State != null) windows.ShowPage(ExchangePage.Main); }
+        public void OpenUI()
+        {
+            if (State == null || Icons == null) return;
+            Icons.OpenSession();
+            windows.ShowPage(ExchangePage.Main);
+        }
         private void OnApplicationPause(bool paused) { if (paused && State != null) SaveProgress(); }
 
         //退出以后，进行保存json本地化信息
@@ -120,7 +134,22 @@ namespace BagSystem.Shop
             if (Economy != null) Economy.StateChanged -= OnStateChanged;
             if (windows != null)
             { windows.CloseRequested -= CloseUI; windows.PageChanged -= PageChanged; windows.RechargeChanged -= RechargeChanged; }
-            main?.Dispose(); shop?.Dispose(); inventory?.Dispose(); recharge?.Dispose();
+            try
+            {
+                main?.Dispose(); shop?.Dispose(); inventory?.Dispose(); recharge?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    if (inventoryView != null)
+                    {
+                        inventoryView.ClearCellSubscriptions();
+                        inventoryView.Grid.ClosePool();
+                    }
+                }
+                finally { Icons?.Dispose(); }
+            }
         }
     }
 }

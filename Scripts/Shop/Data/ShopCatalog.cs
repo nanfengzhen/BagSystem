@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 
 namespace BagSystem.Shop
 {
@@ -12,7 +13,7 @@ namespace BagSystem.Shop
     {
         public string productId;
         public string displayName;
-        public Sprite icon;
+        public AssetReferenceSprite iconReference;
         [TextArea(2, 5)] public string description;
         public string typeLabel;
         public ShopCategory category;
@@ -47,7 +48,7 @@ namespace BagSystem.Shop
             foreach (var p in products)
             {
                 if (p == null || string.IsNullOrWhiteSpace(p.productId) || !ids.Add(p.productId)
-                    || p.icon == null || p.unitPrice < 1 || p.maxStack < 1)
+                    || p.iconReference == null || !p.iconReference.RuntimeKeyIsValid() || p.unitPrice < 1 || p.maxStack < 1)
                     throw new InvalidOperationException("商品配置有空ID、重复ID、缺失图标、无效价格或堆叠上限。");
                 if (p.useEffect != ItemUseEffect.None && p.useEffect != ItemUseEffect.RestoreHealth)
                     throw new InvalidOperationException("存在本阶段不支持的物品效果：" + p.productId);

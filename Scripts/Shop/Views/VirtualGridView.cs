@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,7 +12,90 @@ namespace BagSystem.Shop
     public sealed class VirtualGridView : MonoBehaviour
     {
         [SerializeField] private ScrollRect scrollRect;
-        [SerializeField] private InventoryCellView cellPrefab;
+        [SerializeField] private AssetReferenceGameObject cellPrefabReference;
+        private InventoryCellView cellPrefab;
+        private sealed class PrefabLoad
+        {
+            public readonly UniTaskCompletionSource<InventoryCellView> Ready = new UniTaskCompletionSource<InventoryCellView>();
+            public readonly List<GameObject> Clones = new List<GameObject>();
+            public AsyncOperationHandle<GameObject> Handle;
+            public bool HasHandle, Completed, Retired, Released;
+        }
+        private PrefabLoad prefabLoad;
+        public bool IsReady => cellPrefab != null;
+        public int PrefabLoadCount { get; private set; }
+        public int PrefabReleaseCount { get; private set; }
+
+        public async UniTask EnsureReadyAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Initialize();
+            if (prefabLoad == null)
+            {
+                if (cellPrefabReference == null || !cellPrefabReference.RuntimeKeyIsValid())
+                    throw new InvalidOperationException("InventoryCell 缺少 Addressables 引用。");
+                prefabLoad = new PrefabLoad();
+            }
+            var current = prefabLoad;
+            if (!current.HasHandle && !current.Completed) LoadPrefabAsync(current).Forget(Debug.LogException);
+            var loaded = await current.Ready.Task.AttachExternalCancellation(token);
+            token.ThrowIfCancellationRequested();
+            if (current.Retired || !ReferenceEquals(prefabLoad, current)) throw new OperationCanceledException();
+            cellPrefab = loaded;
+        }
+
+        private async UniTask LoadPrefabAsync(PrefabLoad load)
+        {
+            try
+            {
+                load.Handle = Addressables.LoadAssetAsync<GameObject>(cellPrefabReference.RuntimeKey);
+                load.HasHandle = true;
+                PrefabLoadCount++;
+                Debug.Log("[InventoryCellPool] load prefab #" + PrefabLoadCount);
+                var asset = await load.Handle.ToUniTask(autoReleaseWhenCanceled: false);
+                var cell = asset == null ? null : asset.GetComponent<InventoryCellView>();
+                if (cell == null) throw new InvalidOperationException("InventoryCell 预制体缺少 InventoryCellView。");
+                load.Completed = true;
+                if (load.Retired) ReleasePrefabAfterClonesAsync(load).Forget(Debug.LogException);
+                else load.Ready.TrySetResult(cell);
+            }
+            catch (Exception exception)
+            {
+                load.Completed = true;
+                load.Retired = true;
+                if (ReferenceEquals(prefabLoad, load)) prefabLoad = null;
+                ReleasePrefabAfterClonesAsync(load).Forget(Debug.LogException);
+                load.Ready.TrySetException(exception);
+            }
+        }
+
+        public void ClosePool()
+        {
+            ItemCount = 0;
+            bind = null;
+            ReturnAllCells();
+            pool.Clear();
+            cellPrefab = null;
+            var closing = prefabLoad;
+            prefabLoad = null;
+            if (closing == null) return;
+            closing.Retired = true;
+            closing.Ready.TrySetCanceled();
+            foreach (var clone in closing.Clones) if (clone != null) Destroy(clone);
+            if (closing.Completed) ReleasePrefabAfterClonesAsync(closing).Forget(Debug.LogException);
+        }
+
+        private async UniTask ReleasePrefabAfterClonesAsync(PrefabLoad load)
+        {
+            // Destroy is deferred. Keep the prefab alive until every ordinary clone is gone.
+            if (!load.Clones.TrueForAll(clone => clone == null))
+                await UniTask.WaitUntil(() => load.Clones.TrueForAll(clone => clone == null));
+            if (!load.HasHandle || load.Released) return;
+            load.Released = true;
+            Addressables.Release(load.Handle);
+            PrefabReleaseCount++;
+            Debug.Log("[InventoryCellPool] clones destroyed; release prefab #" + PrefabReleaseCount);
+        }
         [SerializeField, Min(1)] private int columns = 5;
         [SerializeField] private Vector2 cellSize = new Vector2(150f, 150f);
         [SerializeField] private Vector2 spacing = new Vector2(28f, 16f);
@@ -61,9 +148,7 @@ namespace BagSystem.Shop
         private void OnDestroy()
         {
             Unsubscribe();
-            ReturnAllCells();
-            bind = null;
-            pool.Clear();
+            ClosePool();
         }
 
         private void OnRectTransformDimensionsChange()
@@ -76,8 +161,8 @@ namespace BagSystem.Shop
         private void Initialize()
         {
             if (initialized) return;
-            if (scrollRect == null || scrollRect.content == null || cellPrefab == null)
-                throw new InvalidOperationException("VirtualGridView requires a ScrollRect, content and cell prefab.");
+            if (scrollRect == null || scrollRect.content == null)
+                throw new InvalidOperationException("VirtualGridView requires a ScrollRect and content.");
             if (columns < 1 || cellSize.x <= 0f || cellSize.y <= 0f ||
                 cellSize.x + spacing.x <= 0f || cellSize.y + spacing.y <= 0f || bufferRows < 0)
                 throw new InvalidOperationException("VirtualGridView has invalid grid dimensions.");
@@ -96,6 +181,7 @@ namespace BagSystem.Shop
             if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
             if (count > 0 && bind == null) throw new ArgumentNullException(nameof(bind));
             Initialize();
+            if (count > 0 && cellPrefab == null) throw new InvalidOperationException("Await EnsureReadyAsync before setting inventory items.");
             ItemCount = count;
             this.bind = bind;
             rendering = true;
@@ -143,7 +229,7 @@ namespace BagSystem.Shop
         private void RenderVisible(bool rebindExisting)
         {
             if (rendering) return;
-            if (ItemCount == 0)
+            if (cellPrefab == null || ItemCount == 0)
             {
                 ReturnAllCells();
                 return;
@@ -205,6 +291,7 @@ namespace BagSystem.Shop
             else
             {
                 cell = Instantiate(cellPrefab, content, false);
+                prefabLoad.Clones.Add(cell.gameObject);
                 var rect = (RectTransform)cell.transform;
                 rect.anchorMin = new Vector2(0f, 1f);
                 rect.anchorMax = new Vector2(0f, 1f);

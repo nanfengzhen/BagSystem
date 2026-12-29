@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,6 +18,9 @@ namespace BagSystem.Shop
         [SerializeField] private QuantitySelectorView quantity;
         [SerializeField] private VirtualGridView grid;
         private QueryViewState queryState = QueryViewState.Loading;
+        private AddressableIconService iconLoader;
+        private AddressableIconBinding iconBinding;
+        private readonly HashSet<InventoryCellView> configuredCells = new HashSet<InventoryCellView>();
         public QuantitySelectorView Quantity => quantity;
         public VirtualGridView Grid => grid;
         public event Action<ShopCategory> CategoryRequested;
@@ -30,9 +34,60 @@ namespace BagSystem.Shop
         }
         private void OnDestroy()
         {
+            iconBinding?.Dispose();
+            foreach (var cell in configuredCells)
+                if (cell != null) cell.IconFailed -= OnIconFailed;
+            configuredCells.Clear();
             foreach (var category in categories) category.Clicked -= Category;
             use.onClick.RemoveListener(Use);
             if (retry != null) retry.onClick.RemoveListener(Retry);
+        }
+        private void OnDisable() { iconBinding?.Clear(); }
+
+        public void ConfigureIconLoader(AddressableIconService loader)
+        {
+            iconLoader = loader;
+            EnsureIconBinding().Configure(loader);
+            foreach (var cell in configuredCells)
+                if (cell != null) cell.ConfigureIconLoader(loader);
+        }
+
+        public void ClearCellSubscriptions()
+        {
+            foreach (var cell in configuredCells)
+                if (cell != null) cell.IconFailed -= OnIconFailed;
+            configuredCells.Clear();
+        }
+
+        public void ConfigureCell(InventoryCellView cell)
+        {
+            cell.ConfigureIconLoader(iconLoader);
+            if (configuredCells.Add(cell)) cell.IconFailed += OnIconFailed;
+        }
+
+        private AddressableIconBinding EnsureIconBinding()
+        {
+            if (iconBinding == null)
+            {
+                iconBinding = new AddressableIconBinding(icon, this);
+                iconBinding.Failed += OnIconFailed;
+            }
+            return iconBinding;
+        }
+
+        private void OnIconFailed(string message)
+        {
+            if (queryState != QueryViewState.Success) return;
+            if (queryStatus != null)
+            {
+                queryStatus.text = message;
+                queryStatus.gameObject.SetActive(true);
+            }
+            if (retry != null)
+            {
+                retry.gameObject.SetActive(true);
+                retry.interactable = true;
+            }
         }
         private void Category(ShopCategory category) { CategoryRequested?.Invoke(category); }
         private void Use() { UseRequested?.Invoke(); }
@@ -71,8 +126,8 @@ namespace BagSystem.Shop
         public void RenderDetail(ShopProduct product, InventorySlot slot)
         {
             bool exists = queryState == QueryViewState.Success && product != null && slot != null;
-            icon.enabled = exists;
-            icon.sprite = exists ? product.icon : null;
+            if (exists) EnsureIconBinding().Bind(product, slot.SlotId + ":" + product.productId);
+            else EnsureIconBinding().Clear();
             itemName.text = exists ? product.displayName : "背包空空如也";
             itemType.text = exists ? product.typeLabel : "前往商城准备旅途补给";
             description.text = exists ? product.description : "购买的物品会出现在这里。\n选择物品可查看详情。";

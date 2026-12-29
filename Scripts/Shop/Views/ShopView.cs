@@ -32,6 +32,7 @@ namespace BagSystem.Shop
         [SerializeField] private Button retry;
         private readonly List<ProductCardView> cards = new List<ProductCardView>();
         private QueryViewState queryState = QueryViewState.Loading;
+        private AddressableIconService iconLoader;
 
         public event Action<ShopCategory> CategoryRequested;
         public event Action<string> ProductRequested;       //点击商品后的请求事件
@@ -49,6 +50,8 @@ namespace BagSystem.Shop
         private void Awake()
         {
             cards.AddRange(content.GetComponentsInChildren<ProductCardView>(true));
+            if (iconLoader != null)
+                foreach (var card in cards) ConfigureCard(card);
             foreach (var category in categories) category.Clicked += OnCategory;
             quantity.Changed += OnQuantity;     //注册数量修改事件
             purchase.onClick.AddListener(OnPurchase); 
@@ -59,6 +62,8 @@ namespace BagSystem.Shop
         }
         private void OnDestroy()
         {
+            if (detail != null) detail.IconFailed -= OnIconFailed;
+            foreach (var card in cards) if (card != null) card.IconFailed -= OnIconFailed;
             foreach (var category in categories) if (category != null) category.Clicked -= OnCategory;
             if (quantity != null) quantity.Changed -= OnQuantity;
             if (purchase != null) purchase.onClick.RemoveListener(OnPurchase);
@@ -66,6 +71,37 @@ namespace BagSystem.Shop
             if (inventoryTab != null) inventoryTab.onClick.RemoveListener(OnInventory);
             if (close != null) close.onClick.RemoveListener(OnClose);
             if (retry != null) retry.onClick.RemoveListener(OnRetry);
+        }
+
+        public void ConfigureIconLoader(AddressableIconService loader)
+        {
+            iconLoader = loader;
+            detail.ConfigureIconLoader(loader);
+            detail.IconFailed -= OnIconFailed;
+            detail.IconFailed += OnIconFailed;
+            foreach (var card in cards) ConfigureCard(card);
+        }
+
+        private void ConfigureCard(ProductCardView card)
+        {
+            card.ConfigureIconLoader(iconLoader);
+            card.IconFailed -= OnIconFailed;
+            card.IconFailed += OnIconFailed;
+        }
+
+        private void OnIconFailed(string message)
+        {
+            if (queryState != QueryViewState.Success) return;
+            if (queryStatus != null)
+            {
+                queryStatus.text = message;
+                queryStatus.gameObject.SetActive(true);
+            }
+            if (retry != null)
+            {
+                retry.gameObject.SetActive(true);
+                retry.interactable = true;
+            }
         }
 
         //负责目录切换
@@ -144,9 +180,10 @@ namespace BagSystem.Shop
                 var card = cards[i];
                 var product = products[i];
                 card.name = "Product_" + product.productId;
+                ConfigureCard(card);
+                card.gameObject.SetActive(queryState == QueryViewState.Success);
                 card.Bind(product);
                 card.Clicked += OnProduct;
-                card.gameObject.SetActive(queryState == QueryViewState.Success);
             }
             foreach (var category in categories) category.SetSelected(category.Category == selected);
             productCount.text = products.Count + " 件商品  ·  默认排序";

@@ -83,6 +83,7 @@ namespace BagSystem.Shop
                 view.RenderStatus(economy.State, catalog, category);
                 timer = timeout.CancelAfterSlim(TimeSpan.FromMilliseconds(queries.QueryTimeoutMilliseconds), DelayType.Realtime);
                 var result = await queries.QueryInventoryAsync(category, linked.Token);
+                await view.Grid.EnsureReadyAsync(linked.Token);
                 if (!IsCurrent(pageSession, version)) return;
                 filtered = result;
                 if (Selected() == null)
@@ -142,7 +143,7 @@ namespace BagSystem.Shop
 
         private void Bind(InventoryCellView cell, int index)
         {
-            cell.ConfigureIconLoader(queries);
+            view.ConfigureCell(cell);
             if (index >= filtered.Count) { cell.Bind(null, null, 0, false, null); return; }
             var slot = filtered[index];
             cell.Bind(catalog.FindProduct(slot.ProductId), slot.SlotId, slot.Quantity, slot.SlotId == selectedId, Select);
@@ -187,14 +188,16 @@ namespace BagSystem.Shop
 
         private static void ReportUnhandledException(Exception exception) { Debug.LogException(exception); }
 
-        public void Close()
+        public void Close() { Close(true); }
+
+        private void Close(bool render)
         {
             if (!open) return;
-            if (!loading && view.Grid.ItemCount > 0) savedScrollOffset = view.Grid.ScrollOffset;
+            if (render && !loading && view != null && view.Grid.ItemCount > 0) savedScrollOffset = view.Grid.ScrollOffset;
             open = false;
             sessionVersion++;
             requestVersion++;
-            if (windows.Dialog.IsOwnedBy(queryDialogOwner)) windows.Dialog.Hide();
+            if (windows != null && windows.Dialog != null && windows.Dialog.IsOwnedBy(queryDialogOwner)) windows.Dialog.Hide();
             session.Cancel();
             session.Dispose();
             session = null;
@@ -205,10 +208,13 @@ namespace BagSystem.Shop
             view.CategoryRequested -= SelectCategory;
             view.UseRequested -= RequestUse;
             view.RetryRequested -= Retry;
-            view.Grid.SetItems(0, null);
-            view.RenderDetail(null, null);
+            if (render && view != null)
+            {
+                view.Grid.SetItems(0, null);
+                view.RenderDetail(null, null);
+            }
         }
 
-        public void Dispose() { Close(); }
+        public void Dispose() { Close(false); }
     }
 }
